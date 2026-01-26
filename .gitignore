@@ -13,9 +13,14 @@
 *.latexml.log
 
 # LaTeXML output
-*.html
-*.css
-LaTeXML.cache/
+LaTeXML.cache
+LaTeXML.css
+ltx-article.css
+
+# C++ build artifacts
+src/cpp/simulator
+*.o
+*.exe
 
 # R temporary files
 .Rhistory

@@ -60,14 +60,20 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-We present a time series analysis of confidentiality degradation in
-encrypted search systems subject to known-plaintext attacks. By modeling
-the adversary's accuracy as a time-dependent confidentiality measure, we
-develop forecasting models based on ARIMA and dynamic regression techniques.
-Our analysis provides quantitative estimates for how quickly adversary
-knowledge accumulates, enabling organizations to establish data-driven
-policies for password rotation and system reinitialization that maintain
-specified confidentiality thresholds.
+We present a tutorial-style analysis of confidentiality degradation in
+encrypted search systems subject to known-plaintext attacks. We first
+develop an intuitive explanation of why frequency-based attacks succeed,
+connecting the entropy of the plaintext distribution to the rate of
+adversary learning. A worked example with a small vocabulary illustrates
+the attack mechanism step-by-step. We then model the adversary's accuracy
+as a time-dependent confidentiality measure and develop forecasting models
+based on ARIMA and dynamic regression techniques. Our analysis provides
+quantitative estimates for how quickly adversary knowledge accumulates,
+enabling organizations to establish data-driven policies for password
+rotation and system reinitialization that maintain specified confidentiality
+thresholds. We conclude with key insights for practitioners, including the
+fundamental role of query entropy and guidelines for interpreting wide
+prediction intervals.
 \end{abstract}
 
 {
@@ -276,6 +282,88 @@ $\hat{\Pr}(\cdot)$.
 The quality of the attack depends on how well $\hat{\Pr}(\cdot)$ approximates
 the true query distribution.
 
+\subsection{Why frequency matching works}
+\label{sec:why-freq-matching}
+
+The success of frequency-based attacks rests on a fundamental insight:
+\emph{the adversary's task becomes easier when the plaintext distribution
+has low entropy}. We now explain why this is the case.
+
+Consider the simplified attack strategy of \emph{frequency matching}: the
+adversary ranks observed ciphers by their frequency counts and matches them
+to the corresponding ranks in the known plaintext distribution. For example,
+if cipher $c_3$ appears most frequently, the adversary guesses it corresponds
+to the most common plaintext word.
+
+This strategy succeeds when empirical frequencies preserve the true ranking.
+By the law of large numbers, observed frequencies converge to true probabilities
+as more queries are observed. The key question is: \emph{how quickly?}
+
+\begin{theorem}[Convergence of Frequency Matching]
+Let $X$ be a discrete distribution over $N$ words with probabilities
+$p_1 \geq p_2 \geq \cdots \geq p_N$. After observing $n$ samples, the
+probability that word $i$ is correctly ranked (i.e., has empirical frequency
+rank equal to its true rank) increases with $n$ and with the \emph{gap}
+$\min_{j \neq i} |p_i - p_j|$.
+\end{theorem}
+
+The intuition is straightforward: if word $A$ has probability 0.1 and word $B$
+has probability 0.01, then after $n$ observations we expect approximately
+$0.1n$ occurrences of $A$ and $0.01n$ occurrences of $B$. For large $n$,
+$A$ will almost certainly have a higher count than $B$. The frequency
+matching attack succeeds when such orderings are preserved for all word pairs.
+
+\paragraph{The role of entropy.}
+Low-entropy distributions have probability mass concentrated in a few
+high-frequency words. This concentration creates large gaps between adjacent
+word probabilities, enabling faster convergence of the frequency matching
+attack.
+
+Let $H(X) = -\sum_{i=1}^N p_i \log_2 p_i$ denote the Shannon entropy of
+the plaintext distribution~\cite{cover2006elements}. The adversary's
+\emph{information gain} after observing $n$ queries, relative to a uniform
+prior, is quantified by:
+\begin{equation}
+\label{eq:info-gain}
+\text{Gain}(n) = n \cdot \left(\log_2 N - H(X)\right).
+\end{equation}
+When $H(X)$ is small (concentrated distribution), each observation provides
+substantial information. When $H(X) \approx \log_2 N$ (uniform distribution),
+observations provide minimal information about word identities.
+
+\begin{remark}[Information-Theoretic Interpretation]
+Equation~\eqref{eq:info-gain} reveals a fundamental security parameter: the
+entropy gap $\log_2 N - H(X)$ determines the \emph{rate} of confidentiality
+degradation. Systems with high-entropy query distributions (diverse, unpredictable
+queries) degrade slowly; systems with low-entropy distributions (repetitive,
+predictable queries) degrade rapidly.
+\end{remark}
+
+\paragraph{Zipf's law and natural language.}
+Natural language word frequencies follow Zipf's law~\cite{zipf1949human}: the
+probability of the $k$-th most common word is proportional to $1/k^s$ for some
+exponent $s > 0$. For English text, $s \approx 1$. Table~\ref{tab:entropy-attack}
+illustrates how the Zipf exponent affects entropy and attack speed.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcll}
+\hline
+Zipf $s$ & Entropy $H(X)$ & Attack Speed & Interpretation \\
+\hline
+0 & $\log_2 N$ (maximum) & Slowest & Uniform queries \\
+0.5 & Medium & Medium & Moderate skew \\
+1.0 & Lower & Faster & Typical Zipfian text \\
+$\geq 2$ & Very low & Very fast & Highly predictable \\
+\hline
+\end{tabular}
+\caption{Relationship between Zipf exponent, entropy, and attack convergence speed for a vocabulary of $N$ words. Lower entropy leads to faster attacks.}
+\label{tab:entropy-attack}
+\end{table}
+
+This analysis yields a key design principle: encrypted search systems should
+encourage query diversity (high entropy) to slow adversary learning.
+
 \section{Confidentiality measure}
 
 We quantify confidentiality degradation using the adversary's decryption
@@ -299,6 +387,72 @@ after every $N$ queries.
 The measure $\pi_t$ represents the proportion of the entire query history
 that the adversary can decode at time $t$. Note that $\pi_t$ increases as
 the adversary observes more queries and refines $\hat{\operatorname{g}}$.
+
+\subsection{Illustrative example}
+\label{sec:example}
+
+To build intuition, we trace through one step of the frequency matching
+attack on a small vocabulary.
+
+\paragraph{Setup.} Consider a vocabulary of $N=5$ words with a Zipf-like
+probability distribution:
+\begin{center}
+\begin{tabular}{lccccc}
+\hline
+Word & apple & banana & cherry & date & elderberry \\
+Probability & 0.40 & 0.25 & 0.20 & 0.10 & 0.05 \\
+True rank & 1 & 2 & 3 & 4 & 5 \\
+\hline
+\end{tabular}
+\end{center}
+The entropy is $H(X) = -\sum p_i \log_2 p_i \approx 2.0$ bits, well below
+the maximum $\log_2 5 \approx 2.3$ bits for a uniform distribution.
+
+\paragraph{Encryption.} The encryption function $\operatorname{h}$ maps each
+word to a cipher, but the adversary does not know this mapping:
+\[
+\operatorname{h}(\text{apple}) = c_3, \quad
+\operatorname{h}(\text{banana}) = c_1, \quad
+\operatorname{h}(\text{cherry}) = c_5, \quad
+\operatorname{h}(\text{date}) = c_2, \quad
+\operatorname{h}(\text{elderberry}) = c_4.
+\]
+
+\paragraph{Adversary observation.} After observing 100 encrypted queries,
+the adversary counts cipher frequencies:
+\begin{center}
+\begin{tabular}{lccccc}
+\hline
+Cipher & $c_3$ & $c_1$ & $c_5$ & $c_2$ & $c_4$ \\
+Count & 42 & 23 & 19 & 11 & 5 \\
+Observed rank & 1 & 2 & 3 & 4 & 5 \\
+\hline
+\end{tabular}
+\end{center}
+
+\paragraph{Frequency matching attack.} The adversary matches observed ranks
+to known word ranks:
+\[
+\hat{\operatorname{g}}(c_3) = \text{apple}, \quad
+\hat{\operatorname{g}}(c_1) = \text{banana}, \quad
+\hat{\operatorname{g}}(c_5) = \text{cherry}, \quad
+\hat{\operatorname{g}}(c_2) = \text{date}, \quad
+\hat{\operatorname{g}}(c_4) = \text{elderberry}.
+\]
+In this example, the adversary correctly identifies \emph{all five words}
+because the observed frequency ordering matches the true probability ordering.
+
+\paragraph{Confidentiality measure.} Since all words are correctly decoded:
+\[
+\pi_t = 0.40 + 0.25 + 0.20 + 0.10 + 0.05 = 1.0.
+\]
+The adversary has achieved complete recovery.
+
+\paragraph{Key insight.} The attack succeeded quickly (only 100 queries)
+because the distribution has low entropy---high-probability words like
+``apple'' dominate early observations, making frequency matching reliable.
+With a more uniform distribution, the attack would require many more
+observations to distinguish word frequencies.
 
 \subsection{Security threshold and password rotation}
 
@@ -412,8 +566,8 @@ Figure~\ref{fig:fa} plots the training data. The series exhibits an
 upward trend, indicating non-stationarity in the mean.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-2-1.pdf}
-\caption{Time series plot of $\{\pi_t\}$ showing non-stationary behavior.}
+\includegraphics{figures/unnamed-chunk-2-1.pdf}
+\caption{Time series plot of the confidentiality measure $\{\pi_t\}$ (proportion of correctly decoded queries). The upward trend indicates the adversary's accuracy increases over time as more queries are observed, demonstrating non-stationary behavior.}
 \label{fig:fa}
 \end{figure}
 
@@ -421,8 +575,8 @@ Figure~\ref{fig:f0} shows the sample ACF and PACF. The slow decay in the
 ACF confirms non-stationarity.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-3-1.pdf}
-\caption{Sample ACF and PACF showing strong autocorrelation.}
+\includegraphics{figures/unnamed-chunk-3-1.pdf}
+\caption{Sample autocorrelation (ACF) and partial autocorrelation (PACF) functions of $\{\pi_t\}$. The slow decay in the ACF is characteristic of non-stationary processes and indicates the need for differencing before ARIMA modeling.}
 \label{fig:f0}
 \end{figure}
 
@@ -434,7 +588,7 @@ that adapts to complex trend patterns without assuming a specific
 functional form.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-4-1.pdf}
+\includegraphics{figures/unnamed-chunk-4-1.pdf}
 \caption{First-differenced series $\nabla \{\pi_t\}$.}
 \label{fig:f1}
 \end{figure}
@@ -443,7 +597,7 @@ Figure~\ref{fig:f1} shows the differenced series $\nabla\{\pi_t\}$. The
 trend is removed, values fluctuate around zero, and variance appears
 constant. This suggests stationarity.
 
-We apply the augmented Dickey-Fuller test~\cite{noauthor_dickeyfuller_2021}
+We apply the augmented Dickey-Fuller test~\cite{dickey1979distribution}
 to formally test for stationarity:
 
 \begin{verbatim}
@@ -461,9 +615,9 @@ stationary and proceed with ARIMA modeling.
 
 Our goal is to build a parsimonious forecasting model. Following Occam's
 razor, simpler models with fewer parameters are preferred: they generalize
-better to unseen data and avoid overfitting~\cite{bias_variance}. However,
+better to unseen data and avoid overfitting~\cite{hastie2009elements}. However,
 the model must be sufficiently complex to capture the data's structure.
-This is the classical bias-variance tradeoff.
+This is the classical bias-variance tradeoff~\cite{hastie2009elements}.
 
 ARIMA$(p,d,q)$ models are parameterized by three integers: $p$
 (autoregressive order), $d$ (differencing order), and $q$ (moving average
@@ -474,7 +628,7 @@ examine diagnostic plots.
 Figure~\ref{fig:f3} shows the ACF and PACF of $\nabla\{\pi_t\}$.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-6-1.pdf}
+\includegraphics{figures/unnamed-chunk-6-1.pdf}
 \caption{Sample ACF and PACF of the differenced series $\nabla \{\pi_t\}$.}
 \label{fig:f3}
 \end{figure}
@@ -528,7 +682,7 @@ parameter is:
 Figure~\ref{fig:resv} shows residual diagnostics.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-9-1.pdf}
+\includegraphics{figures/unnamed-chunk-9-1.pdf}
 \caption{Residual diagnostics for ARIMA$(0,1,1)$.}
 \label{fig:resv}
 \end{figure}
@@ -551,7 +705,7 @@ Next we fit ARIMA$(0,1,2)$. The estimated parameters are:
 Figure~\ref{fig:res3} shows residual diagnostics.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-11-1.pdf}
+\includegraphics{figures/unnamed-chunk-11-1.pdf}
     \caption{Residual diagnostics for ARIMA$(0,1,2)$.}
     \label{fig:res3}
 \end{figure}
@@ -574,7 +728,7 @@ Finally, we fit ARIMA$(1,1,2)$. The estimated parameters are:
 Figure~\ref{fig:res1} shows residual diagnostics.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-13-1.pdf}
+\includegraphics{figures/unnamed-chunk-13-1.pdf}
 \caption{Residual diagnostics for ARIMA$(1,1,2)$.}
 \label{fig:res1}
 \end{figure}
@@ -633,8 +787,8 @@ Figure~\ref{fig:forecast} shows the forecast along with 80\% prediction
 intervals.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-16-1.pdf}
-\caption{ARIMA$(1,1,2)$ forecasts with training and test data.}
+\includegraphics{figures/unnamed-chunk-16-1.pdf}
+\caption{ARIMA$(1,1,2)$ forecasts with 80\% prediction intervals. Black: training data; blue line: point forecast; shaded region: prediction interval; green: held-out test data. The wide intervals reflect forecast uncertainty; practitioners should use the upper bound (conservative estimate) for security policy decisions.}
 \label{fig:forecast}
 \end{figure}
 
@@ -704,7 +858,7 @@ not substantially better.)
 Figure~\ref{fig:res} shows residual diagnostics.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-18-1.pdf}
+\includegraphics{figures/unnamed-chunk-18-1.pdf}
 \caption{Residual diagnostics for regression with ARIMA$(1,1,2)$ errors.}
 \label{fig:res}
 \end{figure}
@@ -730,7 +884,7 @@ Figure~\ref{fig:theory} shows forecasts from this model along with
 training and test data.
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-20-1.pdf}
+\includegraphics{figures/unnamed-chunk-20-1.pdf}
 \caption{Forecasts from regression with ARIMA errors model.}
 \label{fig:theory}
 \end{figure}
@@ -749,7 +903,7 @@ The drift coefficient is small but positive. Over long horizons, this
 accumulates to produce an upward trend (Figure~\ref{fig:drift}).
 
 \begin{figure}
-\includegraphics{paper_files/figure-latex/unnamed-chunk-22-1.pdf}
+\includegraphics{figures/unnamed-chunk-22-1.pdf}
 \caption{Forecasts from ARIMA$(1,1,2)$ with drift.}
 \label{fig:drift}
 \end{figure}
@@ -839,8 +993,8 @@ this threshold. Figure~\ref{fig:tstar} shows $\hat{T}^*$ as a function
 of $\pi^*$.
 
 \begin{figure}
-    \includegraphics{Tstar.pdf}
-    \caption{Estimated critical time $\hat{T}^*$ versus security threshold $\pi^*$.}
+    \includegraphics{figures/Tstar.pdf}
+    \caption{Estimated critical time $\hat{T}^*$ (number of queries until threshold violation) as a function of the security threshold $\pi^*$. Lower thresholds (stricter security requirements) require earlier password rotation. This curve enables data-driven security policy: given an organizational threshold, read off the recommended rotation frequency.}
     \label{fig:tstar}
 \end{figure}
 
@@ -861,17 +1015,55 @@ in the adversary's learning process. As discussed in Section~\ref{sec:future},
 incorporating covariates (information content of queries, side-channel
 events) could reduce uncertainty and improve forecast accuracy.
 
-Alternative model formulations (Gompertz curves, logistic growth models)
-that explicitly impose asymptotic bounds merit investigation. Such models
-would better respect the theoretical constraint $\pi_t \in [0,1]$ and
-might yield more realistic long-term forecasts.
+\paragraph{The case for bounded models.}
+A fundamental limitation of ARIMA and logarithmic regression is that they
+do not respect the theoretical constraint $\pi_t \in [0,1]$. Both models
+eventually predict impossible values ($\pi_t > 1$) at sufficiently long
+horizons. The correct theoretical form for adversary learning is a
+\emph{saturation model} such as the exponential approach to asymptote:
+\begin{equation}
+\label{eq:saturation}
+\pi(t) = c - a \cdot e^{-bt},
+\end{equation}
+where $c \leq 1$ is the asymptotic accuracy (limited by model mismatch between
+adversary and true distribution), and $a, b > 0$ control the initial value
+and convergence rate. This form captures three intuitive properties:
+the adversary starts with limited knowledge, improves rapidly at first,
+then approaches a ceiling as remaining words become difficult to distinguish.
+
+Fitting such bounded models would require nonlinear estimation (e.g.,
+nonlinear least squares) but would yield forecasts that remain
+theoretically valid at all horizons. We leave this extension to future work.
 
 Despite these limitations, our analysis demonstrates that time series
 methods can provide quantitative guidance for encrypted search security
 policies, enabling data-driven decisions about system reinitialization
 timing.
 
+\subsection{Key insights for practitioners}
 
+\begin{remark}[Summary of Key Insights]
+This analysis yields four actionable insights for practitioners deploying
+encrypted search systems:
+\begin{enumerate}
+\item \textbf{Entropy determines vulnerability}: Lower-entropy plaintext
+distributions (predictable, repetitive queries) lead to faster confidentiality
+degradation. Encouraging query diversity slows adversary learning.
+
+\item \textbf{High-frequency words fall first}: The adversary correctly
+identifies common words before rare ones. If protecting high-value rare
+queries, confidentiality may remain acceptable longer than the aggregate
+measure $\pi_t$ suggests.
+
+\item \textbf{Use conservative bounds}: Prediction intervals are wide.
+For security policy, use the upper bound of the interval (pessimistic
+estimate) rather than the point forecast.
+
+\item \textbf{Data-driven rotation}: Given an organizational threshold
+$\pi^*$, our models provide quantitative guidance for password rotation
+frequency, balancing security against operational costs.
+\end{enumerate}
+\end{remark}
 
 \bibliography{refs.bib}
 \bibliographystyle{plainurl}

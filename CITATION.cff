@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+title: "Time Series Analysis of Confidentiality Degradation in Encrypted Search Systems"
+message: "If you use this work, please cite it using the metadata from this file."
+type: software
+authors:
+  - family-names: Towell
+    given-names: Alexander
+    alias: "Alex Towell"
+    affiliation: "Southern Illinois University Edwardsville"
+    orcid: "https://orcid.org/0000-0001-6443-9897"
+    website: "https://metafunctor.com"
+repository-code: "https://github.com/queelius/known_plaintext_attack_time_series_analysis"
+abstract: >-
+  A tutorial-style analysis of confidentiality degradation in encrypted search
+  systems subject to known-plaintext attacks. Develops intuitive explanations
+  of frequency-based attacks, connects entropy to attack speed, and provides
+  ARIMA-based forecasting models for password rotation policy.
+keywords:
+  - encrypted search
+  - known-plaintext attack
+  - time series analysis
+  - ARIMA
+  - confidentiality
+  - cryptanalysis
+license: MIT
+date-released: "2021-04-30"

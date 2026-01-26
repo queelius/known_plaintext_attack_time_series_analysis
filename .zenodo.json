@@ -1,0 +1,31 @@
+{
+  "title": "Time Series Analysis of Confidentiality Degradation in Encrypted Search Systems",
+  "description": "A tutorial-style analysis of confidentiality degradation in encrypted search systems subject to known-plaintext attacks. Develops intuitive explanations of frequency-based attacks, connects entropy to attack speed, and provides ARIMA-based forecasting models for password rotation policy.",
+  "creators": [
+    {
+      "name": "Towell, Alexander (Alex Towell)",
+      "affiliation": "Southern Illinois University Edwardsville",
+      "orcid": "0000-0001-6443-9897"
+    }
+  ],
+  "keywords": [
+    "encrypted search",
+    "known-plaintext attack",
+    "time series analysis",
+    "ARIMA",
+    "confidentiality",
+    "cryptanalysis",
+    "frequency analysis",
+    "Zipf's law"
+  ],
+  "license": "MIT",
+  "upload_type": "software",
+  "access_right": "open",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/queelius/known_plaintext_attack_time_series_analysis",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}
