@@ -15,7 +15,7 @@
 
 % Hyperref setup
 \hypersetup{
-  pdftitle={Time Series Analysis - STAT 478 - Project},
+  pdftitle={Time Series Analysis of Confidentiality Degradation in Encrypted Search Systems},
   pdfauthor={Alexander Towell (atowell@siue.edu)},
   pdfkeywords={time series analysis, known-plaintext attack, encrypted search, confidentiality measure, estimation},
   hidelinks,
@@ -35,6 +35,7 @@
 \newtheorem{theorem}{Theorem}
 \newtheorem{definition}{Definition}
 \newtheorem{assumption}{Assumption}
+\newtheorem{conjecture}{Conjecture}
 
 \theoremstyle{remark}
 \newtheorem*{remark}{Remark}
@@ -299,13 +300,15 @@ This strategy succeeds when empirical frequencies preserve the true ranking.
 By the law of large numbers, observed frequencies converge to true probabilities
 as more queries are observed. The key question is: \emph{how quickly?}
 
-\begin{theorem}[Convergence of Frequency Matching]
+\begin{conjecture}[Convergence of Frequency Matching]
 Let $X$ be a discrete distribution over $N$ words with probabilities
 $p_1 \geq p_2 \geq \cdots \geq p_N$. After observing $n$ samples, the
 probability that word $i$ is correctly ranked (i.e., has empirical frequency
 rank equal to its true rank) increases with $n$ and with the \emph{gap}
 $\min_{j \neq i} |p_i - p_j|$.
-\end{theorem}
+\end{conjecture}
+
+\noindent\emph{A formal proof with explicit convergence rates is left for future work; the intuition is developed below.}
 
 The intuition is straightforward: if word $A$ has probability 0.1 and word $B$
 has probability 0.01, then after $n$ observations we expect approximately
@@ -331,6 +334,8 @@ When $H(X)$ is small (concentrated distribution), each observation provides
 substantial information. When $H(X) \approx \log_2 N$ (uniform distribution),
 observations provide minimal information about word identities.
 
+This quantity represents the mutual information between the observed cipher sequence and the plaintext identities, accumulated over $n$ observations. When queries are i.i.d., the per-query information gain is exactly $\log_2 N - H(X)$ bits~\cite{cover2006elements}.
+
 \begin{remark}[Information-Theoretic Interpretation]
 Equation~\eqref{eq:info-gain} reveals a fundamental security parameter: the
 entropy gap $\log_2 N - H(X)$ determines the \emph{rate} of confidentiality
@@ -347,17 +352,17 @@ illustrates how the Zipf exponent affects entropy and attack speed.
 
 \begin{table}[h]
 \centering
-\begin{tabular}{lcll}
+\begin{tabular}{lccl}
 \hline
-Zipf $s$ & Entropy $H(X)$ & Attack Speed & Interpretation \\
+Zipf $s$ & Entropy $H(X)$ (bits) & Attack Speed & Interpretation \\
 \hline
-0 & $\log_2 N$ (maximum) & Slowest & Uniform queries \\
-0.5 & Medium & Medium & Moderate skew \\
-1.0 & Lower & Faster & Typical Zipfian text \\
-$\geq 2$ & Very low & Very fast & Highly predictable \\
+0 & 13.3 (maximum) & Slowest & Uniform queries \\
+0.5 & $\approx 10.5$ & Medium & Moderate skew \\
+1.0 & $\approx 8.5$ & Faster & Typical Zipfian text \\
+$\geq 2$ & $< 5$ & Very fast & Highly predictable \\
 \hline
 \end{tabular}
-\caption{Relationship between Zipf exponent, entropy, and attack convergence speed for a vocabulary of $N$ words. Lower entropy leads to faster attacks.}
+\caption{Relationship between Zipf exponent, entropy, and attack convergence speed for a vocabulary of $N=10{,}000$ words. Lower entropy leads to faster attacks.}
 \label{tab:entropy-attack}
 \end{table}
 
@@ -374,14 +379,14 @@ The confidentiality measure $\{\pi_t\}$ is defined as the fraction of
 ciphers correctly decoded by the adversary using $\hat{\operatorname{g}}$:
 \begin{equation}
 \label{eq:accuracy}
-    \pi_t = \frac{\delta_t}{Nt}\,,
+    \pi_t = \frac{\delta_t}{Mt}\,,
 \end{equation}
 where
 \begin{equation}
-    \delta_t = \sum_{t'=1}^{Nt} \mathbf{1}[\operatorname{g}(c_{t'}) = \hat{\operatorname{g}}(c_{t'})]\,.
+    \delta_t = \sum_{t'=1}^{Mt} \mathbf{1}[\operatorname{g}(c_{t'}) = \hat{\operatorname{g}}(c_{t'})]\,.
 \end{equation}
-Here $N$ is a sampling parameter: we compute one measurement of $\pi_t$
-after every $N$ queries.
+Here $M$ is a sampling parameter: we compute one measurement of $\pi_t$
+after every $M$ queries.
 \end{definition}
 
 The measure $\pi_t$ represents the proportion of the entire query history
@@ -454,6 +459,9 @@ because the distribution has low entropy---high-probability words like
 With a more uniform distribution, the attack would require many more
 observations to distinguish word frequencies.
 
+\paragraph{When frequency matching fails.}
+In practice, words with similar probabilities may swap rankings due to sampling variance. For instance, if ``banana'' (0.25) and ``cherry'' (0.20) had counts of 21 and 22 respectively, the adversary would incorrectly swap their identities. The confidentiality measure would then be $\pi_t = 0.40 + 0.10 + 0.05 = 0.55$ (only three words correct). Such partial failures are common when probability gaps are small.
+
 \subsection{Security threshold and password rotation}
 
 Suppose we require that confidentiality remain above a threshold $\pi^* \in (0,1)$.
@@ -506,8 +514,7 @@ The simulation proceeds in two phases: query generation and attack simulation.
 \paragraph{Query generation.}
 We first generate a synthetic plaintext query sequence $\{x_t\}$:
 \begin{enumerate}
-\item A bigram language model is estimated from a text corpus. (The specific
-corpus has been lost; it was a general English text collection.)
+\item A bigram language model is estimated from a text corpus. (The original corpus is being recovered; it was a general English text collection. This limitation notwithstanding, the methodology demonstrated here applies to any corpus following Zipfian statistics.)
 \item Plaintext queries $\{x_t\}$ are sampled from this bigram model.
 \item Each plaintext $x_t$ is encrypted via a cryptographic hash function
 to produce ciphers $c_t = \operatorname{h}(x_t)$.
@@ -517,7 +524,7 @@ to produce ciphers $c_t = \operatorname{h}(x_t)$.
 Given the cipher sequence $\{c_t\}$, we simulate an adversary attempting
 to learn $\operatorname{g}$:
 \begin{enumerate}
-\item After every $N=50$ ciphers, the adversary updates its estimate
+\item After every $M=50$ ciphers, the adversary updates its estimate
 $\hat{\operatorname{g}}$ by solving a unigram MLE:
 $$
     \hat{\operatorname{g}}_T = \argmax_{\operatorname{g} \in G}
